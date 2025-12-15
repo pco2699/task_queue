@@ -1,0 +1,27 @@
+<!-- Current Task - Very Prominent -->
+<div class="mb-8 bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl shadow-2xl p-8 text-white transform transition-all">
+  <div class="flex items-start justify-between">
+    <div class="flex-1">
+      <div class="text-xs font-medium opacity-80 mb-3 tracking-wider">CURRENT TASK</div>
+      <h3 class="text-4xl font-bold mb-4 leading-tight">{{ .Title }}</h3>
+      <div class="flex items-center gap-6 text-base opacity-90">
+        {{ .EstimateDisplay }}
+        {{ .StartedDisplay }}
+      </div>
+    </div>
+  </div>
+  <div class="mt-6 flex gap-3">
+    <button hx-post="/tasks/{{ .ID }}/complete"
+            hx-target="#task-queue"
+            hx-swap="outerHTML"
+            class="px-8 py-3 bg-white text-blue-600 rounded-lg font-semibold hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-white text-lg">
+      Complete
+    </button>
+    <button hx-post="/tasks/{{ .ID }}/skip"
+            hx-target="#task-queue"
+            hx-swap="outerHTML"
+            class="px-8 py-3 bg-blue-700 text-white rounded-lg font-medium hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-white">
+      Skip
+    </button>
+  </div>
+</div>

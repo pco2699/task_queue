@@ -68,6 +68,23 @@ func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Start the first task if not already started
+	if len(tasks) > 0 && !tasks[0].StartedAt.Valid {
+		if err := models.StartTask(tasks[0].ID); err != nil {
+			log.Printf("Error starting task: %v", err)
+		}
+		// Refresh to get the updated started_at time
+		tasks, _ = models.GetQueuedTasks(userID)
+	}
+
+	// Compose task queue HTML
+	taskQueueHTML, err := composeTaskQueueHTML(tasks)
+	if err != nil {
+		log.Printf("Error composing task queue: %v", err)
+		http.Error(w, "Failed to render tasks", http.StatusInternalServerError)
+		return
+	}
+
 	completedToday, err := models.GetCompletedTasksToday(userID)
 	if err != nil {
 		log.Printf("Error getting completed tasks: %v", err)
@@ -85,7 +102,7 @@ func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := map[string]interface{}{
-		"Tasks":          tasks,
+		"TaskQueueHTML":  taskQueueHTML,
 		"CompletedToday": completedToday,
 		"TotalCompleted": totalCompleted,
 		"CompletedCount": len(completedToday),
@@ -178,8 +195,8 @@ func CompleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Return updated task queue
-	renderTaskQueue(w, r, userID)
+	// Return updated task queue with completed today OOB swap
+	renderTaskQueueWithCompletedToday(w, r, userID)
 }
 
 // SkipTask moves a task to the end of the queue
@@ -341,20 +358,96 @@ func renderTaskQueue(w http.ResponseWriter, r *http.Request, userID int) {
 		if err := models.StartTask(tasks[0].ID); err != nil {
 			log.Printf("Error starting task: %v", err)
 		}
+		// Refresh to get the updated started_at time
+		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
-	tmpl, err := template.New("task_queue.html").Funcs(templateFuncs()).ParseFiles("templates/partials/task_queue.html")
+	// Compose HTML
+	composedHTML, err := composeTaskQueueHTML(tasks)
+	if err != nil {
+		log.Printf("Error composing task queue: %v", err)
+		http.Error(w, "Failed to render", http.StatusInternalServerError)
+		return
+	}
+
+	// Render wrapper template
+	tmpl, err := template.New("task_queue.html").ParseFiles("templates/partials/task_queue.html")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	data := map[string]interface{}{
-		"Tasks": tasks,
+		"RenderedHTML": composedHTML,
 	}
 
 	if err := tmpl.Execute(w, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// renderTaskQueueWithCompletedToday renders the task queue and completed today with OOB swap
+func renderTaskQueueWithCompletedToday(w http.ResponseWriter, r *http.Request, userID int) {
+	tasks, err := models.GetQueuedTasks(userID)
+	if err != nil {
+		log.Printf("Error getting tasks: %v", err)
+		http.Error(w, "Failed to load tasks", http.StatusInternalServerError)
+		return
+	}
+
+	// Start the first task if not already started
+	if len(tasks) > 0 && !tasks[0].StartedAt.Valid {
+		if err := models.StartTask(tasks[0].ID); err != nil {
+			log.Printf("Error starting task: %v", err)
+		}
+		// Refresh to get the updated started_at time
+		tasks, _ = models.GetQueuedTasks(userID)
+	}
+
+	// Compose task queue HTML
+	composedHTML, err := composeTaskQueueHTML(tasks)
+	if err != nil {
+		log.Printf("Error composing task queue: %v", err)
+		http.Error(w, "Failed to render", http.StatusInternalServerError)
+		return
+	}
+
+	// Get completed today
+	completedToday, err := models.GetCompletedTasksToday(userID)
+	if err != nil {
+		log.Printf("Error getting completed tasks: %v", err)
+	}
+
+	// Render task queue
+	tmpl, err := template.New("task_queue.html").ParseFiles("templates/partials/task_queue.html")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := map[string]interface{}{
+		"RenderedHTML": composedHTML,
+	}
+
+	if err := tmpl.Execute(w, data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Render completed today OOB swap
+	completedTmpl, err := template.New("completed_today.html").ParseFiles("templates/partials/completed_today.html")
+	if err != nil {
+		log.Printf("Error parsing completed today template: %v", err)
+		return
+	}
+
+	completedData := map[string]interface{}{
+		"CompletedToday": completedToday,
+		"CompletedCount": len(completedToday),
+	}
+
+	if err := completedTmpl.Execute(w, completedData); err != nil {
+		log.Printf("Error executing completed today template: %v", err)
 	}
 }
 

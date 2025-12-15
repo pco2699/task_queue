@@ -1,0 +1,16 @@
+<!-- After That - Very Small and Light -->
+<div class="mb-2 bg-gray-50 rounded-md p-2 border border-gray-100 opacity-40 hover:opacity-70 transition-opacity">
+  <div class="flex items-center justify-between">
+    <div class="flex-1">
+      <h4 class="text-sm font-medium text-gray-400">{{ .Title }}</h4>
+      <p class="text-xs text-gray-300 mt-0.5">{{ .EstimateDisplay }}</p>
+    </div>
+    <button hx-delete="/tasks/{{ .ID }}"
+            hx-target="#task-queue"
+            hx-swap="outerHTML"
+            hx-confirm="Delete this task?"
+            class="ml-2 text-gray-300 hover:text-red-400 text-xs">
+      Delete
+    </button>
+  </div>
+</div>
