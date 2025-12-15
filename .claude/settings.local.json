@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go mod init:*)",
+      "Bash(asdf plugin add:*)",
+      "Bash(asdf install:*)",
+      "Bash(asdf global:*)",
+      "Bash(asdf set:*)",
+      "Bash(go version:*)",
+      "Bash(mkdir:*)",
+      "Bash(go mod tidy:*)",
+      "Bash(go build:*)"
+    ]
+  }
+}
