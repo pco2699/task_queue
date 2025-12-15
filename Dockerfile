@@ -12,7 +12,6 @@ RUN apk --no-cache add ca-certificates tzdata
 WORKDIR /root/
 
 COPY --from=builder /app/taskqueue .
-COPY --from=builder /app/templates ./templates
 
 # Create data directory for SQLite
 RUN mkdir -p /data
