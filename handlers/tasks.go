@@ -1,11 +1,12 @@
 package handlers
 
 import (
-	"html/template"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"taskqueue/components"
 	"taskqueue/models"
 	"time"
 
@@ -22,35 +23,38 @@ func init() {
 	}
 }
 
-// templateFuncs returns custom template functions
-func templateFuncs() template.FuncMap {
-	return template.FuncMap{
-		"div": func(a, b int64) int64 {
-			if b == 0 {
-				return 0
-			}
-			return a / b
-		},
-		"sub": func(a, b int) int {
-			return a - b
-		},
-		"formatEstimate": func(minutes int64) string {
-			if minutes < 60 {
-				return strconv.FormatInt(minutes, 10) + " min"
-			}
-			hours := minutes / 60
-			if minutes%60 == 0 {
-				return strconv.FormatInt(hours, 10) + " hour"
-			}
-			return strconv.FormatInt(hours, 10) + "h " + strconv.FormatInt(minutes%60, 10) + "m"
-		},
-		"formatTime": func(t time.Time) string {
-			return t.In(pst).Format("3:04 PM")
-		},
-		"formatDateTime": func(t time.Time) string {
-			return t.In(pst).Format("Jan 2, 2006 at 3:04 PM MST")
-		},
+// prepareTaskViewModel converts a task model to a view model
+func prepareTaskViewModel(task *models.Task) components.TaskViewModel {
+	vm := components.TaskViewModel{
+		ID:    task.ID,
+		Title: task.Title,
 	}
+
+	// Format estimate display
+	if task.EstimatedMinutes.Valid {
+		minutes := task.EstimatedMinutes.Int64
+		if minutes < 60 {
+			vm.EstimateDisplay = fmt.Sprintf("Est: %d min", minutes)
+		} else {
+			vm.EstimateDisplay = fmt.Sprintf("Est: %d hour", minutes/60)
+		}
+	}
+
+	// Format started display
+	if task.StartedAt.Valid {
+		vm.StartedDisplay = fmt.Sprintf("Started: %s", task.StartedAt.Time.In(pst).Format("3:04 PM"))
+	}
+
+	return vm
+}
+
+// prepareTaskViewModels converts task models to view models
+func prepareTaskViewModels(tasks []*models.Task) []components.TaskViewModel {
+	vms := make([]components.TaskViewModel, len(tasks))
+	for i, task := range tasks {
+		vms[i] = prepareTaskViewModel(task)
+	}
+	return vms
 }
 
 // ShowIndexPage displays the main task queue page
@@ -77,14 +81,6 @@ func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
-	// Compose task queue HTML
-	taskQueueHTML, err := composeTaskQueueHTML(tasks)
-	if err != nil {
-		log.Printf("Error composing task queue: %v", err)
-		http.Error(w, "Failed to render tasks", http.StatusInternalServerError)
-		return
-	}
-
 	completedToday, err := models.GetCompletedTasksToday(userID)
 	if err != nil {
 		log.Printf("Error getting completed tasks: %v", err)
@@ -95,22 +91,8 @@ func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Error getting total completed: %v", err)
 	}
 
-	tmpl, err := template.New("base.html").Funcs(templateFuncs()).ParseFiles("templates/base.html", "templates/index.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	data := map[string]interface{}{
-		"TaskQueueHTML":  taskQueueHTML,
-		"CompletedToday": completedToday,
-		"TotalCompleted": totalCompleted,
-		"CompletedCount": len(completedToday),
-	}
-
-	if err := tmpl.ExecuteTemplate(w, "base.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	taskVMs := prepareTaskViewModels(tasks)
+	components.IndexPage(taskVMs, completedToday, totalCompleted).Render(r.Context(), w)
 }
 
 // AddTask handles adding a new task
@@ -362,28 +344,8 @@ func renderTaskQueue(w http.ResponseWriter, r *http.Request, userID int) {
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
-	// Compose HTML
-	composedHTML, err := composeTaskQueueHTML(tasks)
-	if err != nil {
-		log.Printf("Error composing task queue: %v", err)
-		http.Error(w, "Failed to render", http.StatusInternalServerError)
-		return
-	}
-
-	// Render wrapper template
-	tmpl, err := template.New("task_queue.html").ParseFiles("templates/partials/task_queue.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	data := map[string]interface{}{
-		"RenderedHTML": composedHTML,
-	}
-
-	if err := tmpl.Execute(w, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	taskVMs := prepareTaskViewModels(tasks)
+	components.TaskQueue(taskVMs).Render(r.Context(), w)
 }
 
 // renderTaskQueueWithCompletedToday renders the task queue and completed today with OOB swap
@@ -404,14 +366,6 @@ func renderTaskQueueWithCompletedToday(w http.ResponseWriter, r *http.Request, u
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
-	// Compose task queue HTML
-	composedHTML, err := composeTaskQueueHTML(tasks)
-	if err != nil {
-		log.Printf("Error composing task queue: %v", err)
-		http.Error(w, "Failed to render", http.StatusInternalServerError)
-		return
-	}
-
 	// Get completed today
 	completedToday, err := models.GetCompletedTasksToday(userID)
 	if err != nil {
@@ -419,56 +373,11 @@ func renderTaskQueueWithCompletedToday(w http.ResponseWriter, r *http.Request, u
 	}
 
 	// Render task queue
-	tmpl, err := template.New("task_queue.html").ParseFiles("templates/partials/task_queue.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	data := map[string]interface{}{
-		"RenderedHTML": composedHTML,
-	}
-
-	if err := tmpl.Execute(w, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	taskVMs := prepareTaskViewModels(tasks)
+	components.TaskQueue(taskVMs).Render(r.Context(), w)
 
 	// Render completed today OOB swap
-	completedTmpl, err := template.New("completed_today.html").ParseFiles("templates/partials/completed_today.html")
-	if err != nil {
-		log.Printf("Error parsing completed today template: %v", err)
-		return
-	}
-
-	completedData := map[string]interface{}{
-		"CompletedToday": completedToday,
-		"CompletedCount": len(completedToday),
-	}
-
-	if err := completedTmpl.Execute(w, completedData); err != nil {
-		log.Printf("Error executing completed today template: %v", err)
-	}
-}
-
-// Helper function to format estimated time
-func FormatEstimatedTime(minutes int) string {
-	if minutes == 0 {
-		return ""
-	}
-	if minutes < 60 {
-		return strconv.Itoa(minutes) + " min"
-	}
-	hours := minutes / 60
-	if minutes%60 == 0 {
-		return strconv.Itoa(hours) + " hour"
-	}
-	return strconv.Itoa(hours) + "h " + strconv.Itoa(minutes%60) + "m"
-}
-
-// Helper function to check if task was started recently
-func IsStartedRecently(startedAt time.Time) bool {
-	return time.Since(startedAt) < 5*time.Minute
+	components.CompletedToday(completedToday).Render(r.Context(), w)
 }
 
 // ShowCompletedPage displays all completed tasks
@@ -494,20 +403,5 @@ func ShowCompletedPage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Error getting total completed: %v", err)
 	}
 
-	tmpl, err := template.New("base.html").Funcs(templateFuncs()).ParseFiles("templates/base.html", "templates/completed.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	data := map[string]interface{}{
-		"CompletedToday":      completedToday,
-		"AllCompleted":        allCompleted,
-		"TotalCompleted":      totalCompleted,
-		"CompletedTodayCount": len(completedToday),
-	}
-
-	if err := tmpl.ExecuteTemplate(w, "base.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	components.CompletedPage(completedToday, allCompleted, totalCompleted, pst).Render(r.Context(), w)
 }

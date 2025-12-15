@@ -9,7 +9,13 @@
       "Bash(go version:*)",
       "Bash(mkdir:*)",
       "Bash(go mod tidy:*)",
-      "Bash(go build:*)"
+      "Bash(go build:*)",
+      "Bash(go install:*)",
+      "Bash(go get:*)",
+      "Bash(~/go/bin/templ generate:*)",
+      "Bash(go env:*)",
+      "Bash(go run:*)",
+      "Bash(timeout 5 go run:*)"
     ]
   }
 }

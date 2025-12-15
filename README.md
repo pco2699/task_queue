@@ -15,6 +15,7 @@ A minimalist task queue management system built with Go, htmx, and SQLite. Focus
 ## Tech Stack
 
 - **Backend**: Go 1.21+ with Chi router
+- **Templating**: [templ](https://templ.guide/) - Type-safe HTML templates for Go
 - **Frontend**: htmx + hyperscript + TailwindCSS
 - **Database**: SQLite with pure Go driver (modernc.org/sqlite)
 - **Deployment**: Docker + Dokku ready
@@ -28,12 +29,35 @@ A minimalist task queue management system built with Go, htmx, and SQLite. Focus
 go mod download
 ```
 
-2. Run the application:
+2. Install templ CLI:
+```bash
+go install github.com/a-h/templ/cmd/templ@latest
+```
+
+3. Generate Go code from templ files:
+```bash
+templ generate
+```
+
+4. Run the application:
 ```bash
 go run main.go
 ```
 
-3. Open your browser to `http://localhost:5000`
+5. Open your browser to `http://localhost:5000`
+
+### Working with templ
+
+templ files are located in the `components/` directory. After modifying any `.templ` file, regenerate the Go code:
+
+```bash
+templ generate
+```
+
+For development with auto-reload, you can use:
+```bash
+templ generate --watch
+```
 
 ### Environment Variables
 
@@ -99,13 +123,12 @@ taskqueue/
 │   ├── db.go              # Database connection
 │   └── migrations/
 │       └── 001_init.sql   # Initial schema
-└── templates/
-    ├── base.html
-    ├── login.html
-    ├── register.html
-    ├── index.html
-    └── partials/
-        └── task_queue.html
+└── components/             # templ components
+    ├── layout.templ       # Base layouts
+    ├── header.templ       # Header component
+    ├── pages.templ        # Auth pages (login/register)
+    ├── tasks.templ        # Task list components
+    └── completed.templ    # Completed tasks view
 ```
 
 ## Database Schema

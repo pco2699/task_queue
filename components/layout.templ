@@ -1,0 +1,38 @@
+package components
+
+templ Layout() {
+	<!DOCTYPE html>
+	<html lang="en">
+	<head>
+		<meta charset="UTF-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+		<title>TaskQueue</title>
+		<!-- TailwindCSS -->
+		<script src="https://cdn.tailwindcss.com"></script>
+		<!-- htmx -->
+		<script src="https://unpkg.com/htmx.org@1.9.10"></script>
+		<!-- hyperscript -->
+		<script src="https://unpkg.com/hyperscript.org@0.9.12"></script>
+		<!-- SortableJS -->
+		<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+	</head>
+	<body class="bg-gray-50">
+		{ children... }
+	</body>
+	</html>
+}
+
+templ AuthLayout() {
+	<!DOCTYPE html>
+	<html lang="en">
+	<head>
+		<meta charset="UTF-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+		<title>TaskQueue</title>
+		<script src="https://cdn.tailwindcss.com"></script>
+	</head>
+	<body class="bg-gray-50">
+		{ children... }
+	</body>
+	</html>
+}

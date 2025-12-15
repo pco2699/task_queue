@@ -1,10 +1,10 @@
 package handlers
 
 import (
-	"html/template"
 	"log"
 	"net/http"
 	"os"
+	"taskqueue/components"
 	"taskqueue/models"
 
 	"github.com/gorilla/sessions"
@@ -31,19 +31,8 @@ func ShowLoginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tmpl, err := template.New("base.html").Funcs(templateFuncs()).ParseFiles("templates/base.html", "templates/login.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	data := map[string]interface{}{
-		"Error": r.URL.Query().Get("error"),
-	}
-
-	if err := tmpl.ExecuteTemplate(w, "base.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	errorMsg := r.URL.Query().Get("error")
+	components.LoginPage(errorMsg).Render(r.Context(), w)
 }
 
 // HandleLogin processes login form submission
@@ -89,19 +78,8 @@ func ShowRegisterPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tmpl, err := template.New("base.html").Funcs(templateFuncs()).ParseFiles("templates/base.html", "templates/register.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	data := map[string]interface{}{
-		"Error": r.URL.Query().Get("error"),
-	}
-
-	if err := tmpl.ExecuteTemplate(w, "base.html", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	errorMsg := r.URL.Query().Get("error")
+	components.RegisterPage(errorMsg).Render(r.Context(), w)
 }
 
 // HandleRegister processes registration form submission

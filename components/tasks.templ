@@ -1,0 +1,125 @@
+package components
+
+import "fmt"
+
+// TaskViewModel represents a task for display
+type TaskViewModel struct {
+	ID              int
+	Title           string
+	EstimateDisplay string
+	StartedDisplay  string
+}
+
+templ TaskCurrent(task TaskViewModel) {
+	<div class="mb-8 bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl shadow-2xl p-8 text-white transform transition-all">
+		<div class="flex items-start justify-between">
+			<div class="flex-1">
+				<div class="text-xs font-medium opacity-80 mb-3 tracking-wider">CURRENT TASK</div>
+				<h3 class="text-4xl font-bold mb-4 leading-tight">{ task.Title }</h3>
+				<div class="flex items-center gap-6 text-base opacity-90">
+					{ task.EstimateDisplay }
+					{ task.StartedDisplay }
+				</div>
+			</div>
+		</div>
+		<div class="mt-6 flex gap-3">
+			<button
+				hx-post={ fmt.Sprintf("/tasks/%d/complete", task.ID) }
+				hx-target="#task-queue"
+				hx-swap="outerHTML"
+				class="px-8 py-3 bg-white text-blue-600 rounded-lg font-semibold hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-white text-lg"
+			>
+				Complete
+			</button>
+			<button
+				hx-post={ fmt.Sprintf("/tasks/%d/skip", task.ID) }
+				hx-target="#task-queue"
+				hx-swap="outerHTML"
+				class="px-8 py-3 bg-blue-700 text-white rounded-lg font-medium hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-white"
+			>
+				Skip
+			</button>
+		</div>
+	</div>
+}
+
+templ TaskNext(task TaskViewModel) {
+	<div class="mb-4 bg-white rounded-lg shadow-md p-3 border border-gray-200">
+		<div class="flex items-center justify-between">
+			<div class="flex-1">
+				<div class="text-xs font-medium text-gray-400 uppercase mb-1">Next</div>
+				<h4 class="text-lg font-semibold text-gray-700">{ task.Title }</h4>
+				<p class="text-xs text-gray-500 mt-1">{ task.EstimateDisplay }</p>
+			</div>
+			<button
+				hx-delete={ fmt.Sprintf("/tasks/%d", task.ID) }
+				hx-target="#task-queue"
+				hx-swap="outerHTML"
+				hx-confirm="Delete this task?"
+				class="ml-2 text-gray-400 hover:text-red-600 text-sm"
+			>
+				Delete
+			</button>
+		</div>
+	</div>
+}
+
+templ TaskAfterThat(task TaskViewModel) {
+	<div class="mb-2 bg-gray-50 rounded-md p-2 border border-gray-100 opacity-40 hover:opacity-70 transition-opacity">
+		<div class="flex items-center justify-between">
+			<div class="flex-1">
+				<h4 class="text-sm font-medium text-gray-400">{ task.Title }</h4>
+				<p class="text-xs text-gray-300 mt-0.5">{ task.EstimateDisplay }</p>
+			</div>
+			<button
+				hx-delete={ fmt.Sprintf("/tasks/%d", task.ID) }
+				hx-target="#task-queue"
+				hx-swap="outerHTML"
+				hx-confirm="Delete this task?"
+				class="ml-2 text-gray-300 hover:text-red-400 text-xs"
+			>
+				Delete
+			</button>
+		</div>
+	</div>
+}
+
+templ TaskEmpty() {
+	<div class="text-center py-12 bg-white rounded-lg shadow">
+		<p class="text-gray-500">No tasks in queue. Add one above!</p>
+	</div>
+}
+
+templ TaskRemaining(text string) {
+	<div class="text-center text-sm text-gray-600 mt-4">
+		{ text }
+	</div>
+}
+
+templ TaskQueue(tasks []TaskViewModel) {
+	<div id="task-queue">
+		if len(tasks) == 0 {
+			@TaskEmpty()
+		} else {
+			if len(tasks) > 0 {
+				@TaskCurrent(tasks[0])
+			}
+			if len(tasks) > 1 {
+				@TaskNext(tasks[1])
+			}
+			if len(tasks) > 2 {
+				@TaskAfterThat(tasks[2])
+			}
+			if len(tasks) > 3 {
+				@TaskRemaining(formatRemaining(len(tasks) - 3))
+			}
+		}
+	</div>
+}
+
+func formatRemaining(count int) string {
+	if count == 1 {
+		return "1 more task in queue"
+	}
+	return fmt.Sprintf("%d more tasks in queue", count)
+}
