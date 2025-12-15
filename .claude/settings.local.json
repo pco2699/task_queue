@@ -15,7 +15,13 @@
       "Bash(~/go/bin/templ generate:*)",
       "Bash(go env:*)",
       "Bash(go run:*)",
-      "Bash(timeout 5 go run:*)"
+      "Bash(timeout 5 go run:*)",
+      "Bash(/home/pco2699/.asdf/installs/golang/1.21.13/bin/templ generate:*)",
+      "Bash(cat:*)",
+      "Bash(sort:*)",
+      "Bash(time go env:*)",
+      "Bash(time fish:*)",
+      "Bash(fish -c 'time fish_prompt')"
     ]
   }
 }

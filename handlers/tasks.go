@@ -323,12 +323,18 @@ func renderTaskQueueWithCompletedToday(w http.ResponseWriter, r *http.Request, u
 	if err != nil {
 		log.Printf("Error getting completed tasks: %v", err)
 	}
+	allCompletedTasks, err := models.GetAllCompletedTasks(userID)
+	if err != nil {
+		log.Printf("Error getting all completed tasks: %v", err)
+	}
 
 	// Render task queue
 	components.TaskQueue(tasks).Render(r.Context(), w)
 
 	// Render completed today OOB swap
 	components.CompletedToday(completedToday).Render(r.Context(), w)
+
+	components.TotalCompleted(len(allCompletedTasks)).Render(r.Context(), w)
 }
 
 // ShowCompletedPage displays all completed tasks
