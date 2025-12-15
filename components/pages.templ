@@ -2,7 +2,7 @@ package components
 
 import "taskqueue/models"
 
-templ IndexPage(tasks []TaskViewModel, completedToday []*models.Task, totalCompleted int) {
+templ IndexPage(tasks []*models.Task, completedToday []*models.Task, totalCompleted int) {
 	@Layout() {
 		<div class="min-h-screen bg-gray-50">
 			@Header("queue")
@@ -201,7 +201,7 @@ templ RegisterPage(errorMsg string) {
 	}
 }
 
-templ CompletedPage(completedToday []*models.Task, allCompleted []*models.Task, totalCompleted int, pst interface{}) {
+templ CompletedPage(completedToday []*models.Task, allCompleted []*models.Task, totalCompleted int) {
 	@Layout() {
 		<div class="min-h-screen bg-gray-50">
 			@Header("completed")

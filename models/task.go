@@ -2,6 +2,7 @@ package models
 
 import (
 	"database/sql"
+	"fmt"
 	"taskqueue/db"
 	"time"
 )
@@ -27,6 +28,26 @@ type Task struct {
 	StartedAt        sql.NullTime
 	CompletedAt      sql.NullTime
 	CreatedAt        time.Time
+}
+
+// EstimateDisplay returns a formatted estimate string for display
+func (t *Task) EstimateDisplay() string {
+	if !t.EstimatedMinutes.Valid {
+		return ""
+	}
+	minutes := t.EstimatedMinutes.Int64
+	if minutes < 60 {
+		return fmt.Sprintf("Est: %d min", minutes)
+	}
+	return fmt.Sprintf("Est: %d hour", minutes/60)
+}
+
+// StartedDisplay returns a formatted started time string for display
+func (t *Task) StartedDisplay() string {
+	if !t.StartedAt.Valid {
+		return ""
+	}
+	return fmt.Sprintf("Started: %s", t.StartedAt.Time.In(pst).Format("3:04 PM"))
 }
 
 // CreateTask creates a new task

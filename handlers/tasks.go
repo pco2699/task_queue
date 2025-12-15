@@ -1,61 +1,15 @@
 package handlers
 
 import (
-	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"taskqueue/components"
 	"taskqueue/models"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 )
-
-var pst *time.Location
-
-func init() {
-	var err error
-	pst, err = time.LoadLocation("America/Los_Angeles")
-	if err != nil {
-		pst = time.UTC
-	}
-}
-
-// prepareTaskViewModel converts a task model to a view model
-func prepareTaskViewModel(task *models.Task) components.TaskViewModel {
-	vm := components.TaskViewModel{
-		ID:    task.ID,
-		Title: task.Title,
-	}
-
-	// Format estimate display
-	if task.EstimatedMinutes.Valid {
-		minutes := task.EstimatedMinutes.Int64
-		if minutes < 60 {
-			vm.EstimateDisplay = fmt.Sprintf("Est: %d min", minutes)
-		} else {
-			vm.EstimateDisplay = fmt.Sprintf("Est: %d hour", minutes/60)
-		}
-	}
-
-	// Format started display
-	if task.StartedAt.Valid {
-		vm.StartedDisplay = fmt.Sprintf("Started: %s", task.StartedAt.Time.In(pst).Format("3:04 PM"))
-	}
-
-	return vm
-}
-
-// prepareTaskViewModels converts task models to view models
-func prepareTaskViewModels(tasks []*models.Task) []components.TaskViewModel {
-	vms := make([]components.TaskViewModel, len(tasks))
-	for i, task := range tasks {
-		vms[i] = prepareTaskViewModel(task)
-	}
-	return vms
-}
 
 // ShowIndexPage displays the main task queue page
 func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
@@ -91,8 +45,7 @@ func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Error getting total completed: %v", err)
 	}
 
-	taskVMs := prepareTaskViewModels(tasks)
-	components.IndexPage(taskVMs, completedToday, totalCompleted).Render(r.Context(), w)
+	components.IndexPage(tasks, completedToday, totalCompleted).Render(r.Context(), w)
 }
 
 // AddTask handles adding a new task
@@ -344,8 +297,7 @@ func renderTaskQueue(w http.ResponseWriter, r *http.Request, userID int) {
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
-	taskVMs := prepareTaskViewModels(tasks)
-	components.TaskQueue(taskVMs).Render(r.Context(), w)
+	components.TaskQueue(tasks).Render(r.Context(), w)
 }
 
 // renderTaskQueueWithCompletedToday renders the task queue and completed today with OOB swap
@@ -373,8 +325,7 @@ func renderTaskQueueWithCompletedToday(w http.ResponseWriter, r *http.Request, u
 	}
 
 	// Render task queue
-	taskVMs := prepareTaskViewModels(tasks)
-	components.TaskQueue(taskVMs).Render(r.Context(), w)
+	components.TaskQueue(tasks).Render(r.Context(), w)
 
 	// Render completed today OOB swap
 	components.CompletedToday(completedToday).Render(r.Context(), w)
@@ -403,5 +354,5 @@ func ShowCompletedPage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Error getting total completed: %v", err)
 	}
 
-	components.CompletedPage(completedToday, allCompleted, totalCompleted, pst).Render(r.Context(), w)
+	components.CompletedPage(completedToday, allCompleted, totalCompleted).Render(r.Context(), w)
 }
