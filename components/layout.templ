@@ -15,6 +15,30 @@ templ Layout() {
 		<script src="https://unpkg.com/hyperscript.org@0.9.12"></script>
 		<!-- SortableJS -->
 		<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+		<style>
+			::view-transition-group(*) {
+				animation-duration: 0.4s;
+				animation-timing-function: ease-out;
+			}
+			::view-transition-old(*):only-child {
+				animation: slide-out-up 0.3s ease-in forwards;
+			}
+			::view-transition-new(*):only-child {
+				animation: slide-in-up 0.4s ease-out;
+			}
+			@keyframes slide-out-up {
+				to {
+					transform: translateY(-100px);
+					opacity: 0;
+				}
+			}
+			@keyframes slide-in-up {
+				from {
+					transform: translateY(80px);
+					opacity: 0;
+				}
+			}
+		</style>
 	</head>
 	<body class="bg-gray-50">
 		{ children... }

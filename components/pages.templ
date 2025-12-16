@@ -2,11 +2,11 @@ package components
 
 import "taskqueue/models"
 
-templ IndexPage(tasks []*models.Task, completedToday []*models.Task, totalCompleted int) {
+templ IndexPage(tasks []*models.Task, blockedTasks []*models.Task, completedToday []*models.Task, totalCompleted int) {
 	@Layout() {
 		<div class="min-h-screen bg-gray-50">
 			@Header("queue")
-			<main class="max-w-3xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+			<main class="max-w-5xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
 				<!-- Add Task Form (Collapsible) -->
 				<details class="mb-8 bg-white rounded-lg shadow">
 					<summary class="px-6 py-4 cursor-pointer hover:bg-gray-50 rounded-lg font-semibold text-gray-700 flex items-center justify-between">
@@ -18,8 +18,8 @@ templ IndexPage(tasks []*models.Task, completedToday []*models.Task, totalComple
 					<div class="px-6 pb-6 pt-2">
 						<form
 							hx-post="/tasks"
-							hx-target="#task-queue"
-							hx-swap="outerHTML"
+							hx-target="#queues-container"
+							hx-swap="innerHTML transition:true"
 							_="on htmx:afterRequest reset() me"
 							class="flex gap-4"
 						>
@@ -51,8 +51,10 @@ templ IndexPage(tasks []*models.Task, completedToday []*models.Task, totalComple
 						</form>
 					</div>
 				</details>
-				<!-- Task Queue -->
-				@TaskQueue(tasks)
+				<!-- Task Queues Container -->
+				<div id="queues-container" class="flex gap-6 items-start">
+					@QueuesContainer(tasks, blockedTasks)
+				</div>
 				<!-- Completed Today -->
 				<div id="completed-today">
 					@CompletedTodayInline(completedToday)

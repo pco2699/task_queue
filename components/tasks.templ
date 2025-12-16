@@ -6,7 +6,7 @@ import (
 )
 
 templ TaskCurrent(task *models.Task) {
-	<div class="mb-8 bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl shadow-2xl p-8 text-white transform transition-all">
+	<div class="mb-8 bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl shadow-2xl p-8 text-white transform transition-all" style={ fmt.Sprintf("view-transition-name: task-%d", task.ID) }>
 		<div class="flex items-start justify-between">
 			<div class="flex-1">
 				<div class="text-xs font-medium opacity-80 mb-3 tracking-wider">CURRENT TASK</div>
@@ -20,26 +20,26 @@ templ TaskCurrent(task *models.Task) {
 		<div class="mt-6 flex gap-3">
 			<button
 				hx-post={ fmt.Sprintf("/tasks/%d/complete", task.ID) }
-				hx-target="#task-queue"
-				hx-swap="outerHTML"
+				hx-target="#queues-container"
+				hx-swap="innerHTML transition:true"
 				class="px-8 py-3 bg-white text-blue-600 rounded-lg font-semibold hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-white text-lg"
 			>
 				Complete
 			</button>
 			<button
-				hx-post={ fmt.Sprintf("/tasks/%d/skip", task.ID) }
-				hx-target="#task-queue"
-				hx-swap="outerHTML"
-				class="px-8 py-3 bg-blue-700 text-white rounded-lg font-medium hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-white"
+				hx-post={ fmt.Sprintf("/tasks/%d/block", task.ID) }
+				hx-target="#queues-container"
+				hx-swap="innerHTML transition:true"
+				class="px-8 py-3 bg-orange-500 text-white rounded-lg font-medium hover:bg-orange-600 focus:outline-none focus:ring-2 focus:ring-white"
 			>
-				Skip
+				Blocked
 			</button>
 		</div>
 	</div>
 }
 
 templ TaskNext(task *models.Task) {
-	<div class="mb-4 bg-white rounded-lg shadow-md p-3 border border-gray-200">
+	<div class="mb-4 bg-white rounded-lg shadow-md p-3 border border-gray-200" style={ fmt.Sprintf("view-transition-name: task-%d", task.ID) }>
 		<div class="flex items-center justify-between">
 			<div class="flex-1">
 				<div class="text-xs font-medium text-gray-400 uppercase mb-1">Next</div>
@@ -48,8 +48,8 @@ templ TaskNext(task *models.Task) {
 			</div>
 			<button
 				hx-delete={ fmt.Sprintf("/tasks/%d", task.ID) }
-				hx-target="#task-queue"
-				hx-swap="outerHTML"
+				hx-target="#queues-container"
+				hx-swap="innerHTML transition:true"
 				hx-confirm="Delete this task?"
 				class="ml-2 text-gray-400 hover:text-red-600 text-sm"
 			>
@@ -60,7 +60,7 @@ templ TaskNext(task *models.Task) {
 }
 
 templ TaskAfterThat(task *models.Task) {
-	<div class="mb-2 bg-gray-50 rounded-md p-2 border border-gray-100 opacity-40 hover:opacity-70 transition-opacity">
+	<div class="mb-2 bg-gray-50 rounded-md p-2 border border-gray-100 opacity-40 hover:opacity-70 transition-opacity" style={ fmt.Sprintf("view-transition-name: task-%d", task.ID) }>
 		<div class="flex items-center justify-between">
 			<div class="flex-1">
 				<h4 class="text-sm font-medium text-gray-400">{ task.Title }</h4>
@@ -68,8 +68,8 @@ templ TaskAfterThat(task *models.Task) {
 			</div>
 			<button
 				hx-delete={ fmt.Sprintf("/tasks/%d", task.ID) }
-				hx-target="#task-queue"
-				hx-swap="outerHTML"
+				hx-target="#queues-container"
+				hx-swap="innerHTML transition:true"
 				hx-confirm="Delete this task?"
 				class="ml-2 text-gray-300 hover:text-red-400 text-xs"
 			>
@@ -117,4 +117,63 @@ func formatRemaining(count int) string {
 		return "1 more task in queue"
 	}
 	return fmt.Sprintf("%d more tasks in queue", count)
+}
+
+templ BlockedTask(task *models.Task) {
+	<div class="mb-2 bg-orange-50 rounded-lg p-3 border border-orange-200" style={ fmt.Sprintf("view-transition-name: task-%d", task.ID) }>
+		<div class="flex items-center justify-between">
+			<div class="flex-1">
+				<h4 class="text-sm font-medium text-orange-800">{ task.Title }</h4>
+				<p class="text-xs text-orange-500 mt-0.5">{ task.EstimateDisplay() }</p>
+			</div>
+			<div class="flex gap-2">
+				<button
+					hx-post={ fmt.Sprintf("/tasks/%d/unblock", task.ID) }
+					hx-target="#queues-container"
+					hx-swap="innerHTML transition:true"
+					class="text-xs px-2 py-1 bg-blue-500 text-white rounded hover:bg-blue-600"
+				>
+					Resume
+				</button>
+				<button
+					hx-delete={ fmt.Sprintf("/tasks/%d", task.ID) }
+					hx-target="#queues-container"
+					hx-swap="innerHTML transition:true"
+					hx-confirm="Delete this task?"
+					class="text-orange-400 hover:text-red-600 text-sm"
+				>
+					Delete
+				</button>
+			</div>
+		</div>
+	</div>
+}
+
+templ BlockedQueue(tasks []*models.Task) {
+	<div id="blocked-queue">
+		<div class="text-sm font-semibold text-orange-600 mb-3 flex items-center gap-2">
+			<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+			</svg>
+			Blocked ({ fmt.Sprintf("%d", len(tasks)) })
+		</div>
+		if len(tasks) == 0 {
+			<div class="text-center py-8 text-gray-400 text-sm">
+				No blocked tasks
+			</div>
+		} else {
+			for _, task := range tasks {
+				@BlockedTask(task)
+			}
+		}
+	</div>
+}
+
+templ QueuesContainer(tasks []*models.Task, blockedTasks []*models.Task) {
+	<div class="flex-1">
+		@TaskQueue(tasks)
+	</div>
+	<div class="w-72 bg-white rounded-lg shadow p-4">
+		@BlockedQueue(blockedTasks)
+	</div>
 }

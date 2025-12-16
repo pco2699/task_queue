@@ -197,24 +197,59 @@ func CompleteTask(id int) error {
 	return err
 }
 
-// SkipTask moves a task to the end of the queue
-func SkipTask(id, userID int) error {
-	// Get max position
-	var maxPos int
-	err := db.DB.QueryRow(
-		"SELECT COALESCE(MAX(position), -1) FROM tasks WHERE user_id = ? AND status = 'queued'",
+// BlockTask moves a task to the blocked status
+func BlockTask(id int) error {
+	_, err := db.DB.Exec(
+		"UPDATE tasks SET status = 'blocked', started_at = NULL WHERE id = ?",
+		id,
+	)
+	return err
+}
+
+// UnblockTask moves a blocked task back to the front of the queue
+func UnblockTask(id, userID int) error {
+	// Shift all queued tasks positions up by 1
+	_, err := db.DB.Exec(
+		"UPDATE tasks SET position = position + 1 WHERE user_id = ? AND status = 'queued'",
 		userID,
-	).Scan(&maxPos)
+	)
 	if err != nil {
 		return err
 	}
 
-	// Move task to end
+	// Set the unblocked task to position 0 and status queued
 	_, err = db.DB.Exec(
-		"UPDATE tasks SET position = ? WHERE id = ?",
-		maxPos+1, id,
+		"UPDATE tasks SET status = 'queued', position = 0 WHERE id = ?",
+		id,
 	)
 	return err
+}
+
+// GetBlockedTasks retrieves all blocked tasks for a user
+func GetBlockedTasks(userID int) ([]*Task, error) {
+	rows, err := db.DB.Query(
+		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at FROM tasks WHERE user_id = ? AND status = 'blocked' ORDER BY created_at DESC",
+		userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var tasks []*Task
+	for rows.Next() {
+		task := &Task{}
+		err := rows.Scan(
+			&task.ID, &task.UserID, &task.Title, &task.EstimatedMinutes,
+			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+
+	return tasks, nil
 }
 
 // UpdateTaskPositions updates positions for multiple tasks

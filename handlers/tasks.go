@@ -35,6 +35,11 @@ func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
+	blockedTasks, err := models.GetBlockedTasks(userID)
+	if err != nil {
+		log.Printf("Error getting blocked tasks: %v", err)
+	}
+
 	completedToday, err := models.GetCompletedTasksToday(userID)
 	if err != nil {
 		log.Printf("Error getting completed tasks: %v", err)
@@ -45,7 +50,7 @@ func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Error getting total completed: %v", err)
 	}
 
-	components.IndexPage(tasks, completedToday, totalCompleted).Render(r.Context(), w)
+	components.IndexPage(tasks, blockedTasks, completedToday, totalCompleted).Render(r.Context(), w)
 }
 
 // AddTask handles adding a new task
@@ -99,8 +104,8 @@ func AddTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Return updated task queue
-	renderTaskQueue(w, r, userID)
+	// Return updated queues
+	renderQueuesContainer(w, r, userID)
 }
 
 // CompleteTask marks a task as completed
@@ -130,12 +135,12 @@ func CompleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Return updated task queue with completed today OOB swap
-	renderTaskQueueWithCompletedToday(w, r, userID)
+	// Return updated queues with completed today OOB swap
+	renderQueuesContainerWithCompletedToday(w, r, userID)
 }
 
-// SkipTask moves a task to the end of the queue
-func SkipTask(w http.ResponseWriter, r *http.Request) {
+// BlockTask moves a task to the blocked queue
+func BlockTask(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserID(r)
 	if userID == 0 {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -155,14 +160,45 @@ func SkipTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := models.SkipTask(taskID, userID); err != nil {
-		log.Printf("Error skipping task: %v", err)
-		http.Error(w, "Failed to skip task", http.StatusInternalServerError)
+	if err := models.BlockTask(taskID); err != nil {
+		log.Printf("Error blocking task: %v", err)
+		http.Error(w, "Failed to block task", http.StatusInternalServerError)
 		return
 	}
 
-	// Return updated task queue
-	renderTaskQueue(w, r, userID)
+	// Return updated queues
+	renderQueuesContainer(w, r, userID)
+}
+
+// UnblockTask moves a task from blocked back to current
+func UnblockTask(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	taskID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	// Verify task belongs to user
+	task, err := models.GetTaskByID(taskID)
+	if err != nil || task.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	if err := models.UnblockTask(taskID, userID); err != nil {
+		log.Printf("Error unblocking task: %v", err)
+		http.Error(w, "Failed to unblock task", http.StatusInternalServerError)
+		return
+	}
+
+	// Return updated queues
+	renderQueuesContainer(w, r, userID)
 }
 
 // ReorderTasks handles drag & drop reordering
@@ -194,8 +230,8 @@ func ReorderTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Return updated task queue
-	renderTaskQueue(w, r, userID)
+	// Return updated queues
+	renderQueuesContainer(w, r, userID)
 }
 
 // UpdateTask updates a task's details
@@ -244,8 +280,8 @@ func UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Return updated task queue
-	renderTaskQueue(w, r, userID)
+	// Return updated queues
+	renderQueuesContainer(w, r, userID)
 }
 
 // DeleteTask deletes a task
@@ -275,12 +311,12 @@ func DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Return updated task queue
-	renderTaskQueue(w, r, userID)
+	// Return updated queues
+	renderQueuesContainer(w, r, userID)
 }
 
-// renderTaskQueue renders the task queue partial
-func renderTaskQueue(w http.ResponseWriter, r *http.Request, userID int) {
+// renderQueuesContainer renders the task queue and blocked queue
+func renderQueuesContainer(w http.ResponseWriter, r *http.Request, userID int) {
 	tasks, err := models.GetQueuedTasks(userID)
 	if err != nil {
 		log.Printf("Error getting tasks: %v", err)
@@ -297,11 +333,16 @@ func renderTaskQueue(w http.ResponseWriter, r *http.Request, userID int) {
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
-	components.TaskQueue(tasks).Render(r.Context(), w)
+	blockedTasks, err := models.GetBlockedTasks(userID)
+	if err != nil {
+		log.Printf("Error getting blocked tasks: %v", err)
+	}
+
+	components.QueuesContainer(tasks, blockedTasks).Render(r.Context(), w)
 }
 
-// renderTaskQueueWithCompletedToday renders the task queue and completed today with OOB swap
-func renderTaskQueueWithCompletedToday(w http.ResponseWriter, r *http.Request, userID int) {
+// renderQueuesContainerWithCompletedToday renders the queues and completed today with OOB swap
+func renderQueuesContainerWithCompletedToday(w http.ResponseWriter, r *http.Request, userID int) {
 	tasks, err := models.GetQueuedTasks(userID)
 	if err != nil {
 		log.Printf("Error getting tasks: %v", err)
@@ -316,6 +357,11 @@ func renderTaskQueueWithCompletedToday(w http.ResponseWriter, r *http.Request, u
 		}
 		// Refresh to get the updated started_at time
 		tasks, _ = models.GetQueuedTasks(userID)
+	}
+
+	blockedTasks, err := models.GetBlockedTasks(userID)
+	if err != nil {
+		log.Printf("Error getting blocked tasks: %v", err)
 	}
 
 	// Get completed today
@@ -328,8 +374,8 @@ func renderTaskQueueWithCompletedToday(w http.ResponseWriter, r *http.Request, u
 		log.Printf("Error getting all completed tasks: %v", err)
 	}
 
-	// Render task queue
-	components.TaskQueue(tasks).Render(r.Context(), w)
+	// Render queues container
+	components.QueuesContainer(tasks, blockedTasks).Render(r.Context(), w)
 
 	// Render completed today OOB swap
 	components.CompletedToday(completedToday).Render(r.Context(), w)
