@@ -49,15 +49,58 @@ func InitDB() error {
 
 // runMigrations runs all migration files
 func runMigrations() error {
-	// Read migration file
-	migrationSQL, err := migrations.ReadFile("migrations/001_init.sql")
+	// Create migrations tracking table
+	_, err := DB.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+		version TEXT PRIMARY KEY,
+		applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	)`)
 	if err != nil {
-		return fmt.Errorf("failed to read migration file: %w", err)
+		return fmt.Errorf("failed to create migrations table: %w", err)
 	}
 
-	// Execute migration (using IF NOT EXISTS so it's idempotent)
-	if _, err := DB.Exec(string(migrationSQL)); err != nil {
-		return fmt.Errorf("failed to execute migration: %w", err)
+	// Bootstrap: if tasks table exists but no migrations recorded, mark 001 as applied
+	var tableCount int
+	DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='tasks'").Scan(&tableCount)
+	if tableCount > 0 {
+		var migrationCount int
+		DB.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE version = 'migrations/001_init.sql'").Scan(&migrationCount)
+		if migrationCount == 0 {
+			DB.Exec("INSERT INTO schema_migrations (version) VALUES ('migrations/001_init.sql')")
+		}
+	}
+
+	migrationFiles := []string{
+		"migrations/001_init.sql",
+		"migrations/002_add_subqueue.sql",
+	}
+
+	for _, file := range migrationFiles {
+		// Check if migration already applied
+		var count int
+		err := DB.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE version = ?", file).Scan(&count)
+		if err != nil {
+			return fmt.Errorf("failed to check migration status for %s: %w", file, err)
+		}
+		if count > 0 {
+			continue // Already applied
+		}
+
+		migrationSQL, err := migrations.ReadFile(file)
+		if err != nil {
+			return fmt.Errorf("failed to read migration file %s: %w", file, err)
+		}
+
+		// Execute migration
+		if _, err := DB.Exec(string(migrationSQL)); err != nil {
+			return fmt.Errorf("failed to execute migration %s: %w", file, err)
+		}
+
+		// Record migration
+		if _, err := DB.Exec("INSERT INTO schema_migrations (version) VALUES (?)", file); err != nil {
+			return fmt.Errorf("failed to record migration %s: %w", file, err)
+		}
+
+		log.Printf("Applied migration: %s", file)
 	}
 
 	return nil

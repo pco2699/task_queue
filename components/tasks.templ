@@ -5,40 +5,106 @@ import (
 	"taskqueue/models"
 )
 
-templ TaskCurrent(task *models.Task) {
+// Helper functions to get the correct route prefix based on mode
+func getCompleteRoute(taskID int, parentTaskID *int) string {
+	if parentTaskID != nil {
+		return fmt.Sprintf("/subtasks/%d/complete", taskID)
+	}
+	return fmt.Sprintf("/tasks/%d/complete", taskID)
+}
+
+func getBlockRoute(taskID int, parentTaskID *int) string {
+	if parentTaskID != nil {
+		return fmt.Sprintf("/subtasks/%d/block", taskID)
+	}
+	return fmt.Sprintf("/tasks/%d/block", taskID)
+}
+
+func getUnblockRoute(taskID int, parentTaskID *int) string {
+	if parentTaskID != nil {
+		return fmt.Sprintf("/subtasks/%d/unblock", taskID)
+	}
+	return fmt.Sprintf("/tasks/%d/unblock", taskID)
+}
+
+func getDeleteRoute(taskID int, parentTaskID *int) string {
+	if parentTaskID != nil {
+		return fmt.Sprintf("/subtasks/%d", taskID)
+	}
+	return fmt.Sprintf("/tasks/%d", taskID)
+}
+
+templ TaskCurrent(task *models.Task, parentTaskID *int) {
 	<div class="mb-8 bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl shadow-2xl p-8 text-white transform transition-all" style={ fmt.Sprintf("view-transition-name: task-%d", task.ID) }>
 		<div class="flex items-start justify-between">
 			<div class="flex-1">
-				<div class="text-xs font-medium opacity-80 mb-3 tracking-wider">CURRENT TASK</div>
-				<h3 class="text-4xl font-bold mb-4 leading-tight">{ task.Title }</h3>
-				<div class="flex items-center gap-6 text-base opacity-90">
+				if parentTaskID != nil {
+					<div class="text-xs font-medium opacity-80 mb-3 tracking-wider">CURRENT SUBTASK</div>
+				} else {
+					<div class="text-xs font-medium opacity-80 mb-3 tracking-wider">CURRENT TASK</div>
+				}
+				<div class="flex items-center gap-3">
+					<h3 class="text-4xl font-bold leading-tight">{ task.Title }</h3>
+					if task.HasSubtasks && parentTaskID == nil {
+						<a
+							href={ templ.SafeURL(fmt.Sprintf("/tasks/%d/subqueue", task.ID)) }
+							class="p-2 bg-white bg-opacity-20 rounded-full hover:bg-opacity-30 transition"
+							title="View subtasks"
+						>
+							<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+							</svg>
+						</a>
+					}
+				</div>
+				<div class="flex items-center gap-6 text-base opacity-90 mt-4">
 					{ task.EstimateDisplay() }
 					{ task.StartedDisplay() }
 				</div>
 			</div>
 		</div>
 		<div class="mt-6 flex gap-3">
+			if task.HasSubtasks && parentTaskID == nil {
+				<button
+					disabled
+					class="px-8 py-3 bg-gray-300 text-gray-500 rounded-lg font-semibold cursor-not-allowed text-lg"
+					title="Complete all subtasks first"
+				>
+					Complete
+				</button>
+			} else {
+				<button
+					hx-post={ getCompleteRoute(task.ID, parentTaskID) }
+					hx-target="#queues-container"
+					hx-swap="innerHTML transition:true"
+					class="px-8 py-3 bg-white text-blue-600 rounded-lg font-semibold hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-white text-lg"
+				>
+					Complete
+				</button>
+			}
 			<button
-				hx-post={ fmt.Sprintf("/tasks/%d/complete", task.ID) }
-				hx-target="#queues-container"
-				hx-swap="innerHTML transition:true"
-				class="px-8 py-3 bg-white text-blue-600 rounded-lg font-semibold hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-white text-lg"
-			>
-				Complete
-			</button>
-			<button
-				hx-post={ fmt.Sprintf("/tasks/%d/block", task.ID) }
+				hx-post={ getBlockRoute(task.ID, parentTaskID) }
 				hx-target="#queues-container"
 				hx-swap="innerHTML transition:true"
 				class="px-8 py-3 bg-orange-500 text-white rounded-lg font-medium hover:bg-orange-600 focus:outline-none focus:ring-2 focus:ring-white"
 			>
 				Blocked
 			</button>
+			if !task.HasSubtasks && parentTaskID == nil {
+				<button
+					hx-post={ fmt.Sprintf("/tasks/%d/decompose", task.ID) }
+					hx-target="body"
+					hx-swap="beforeend"
+					class="px-6 py-3 bg-white bg-opacity-20 text-white rounded-lg font-medium hover:bg-opacity-30 focus:outline-none focus:ring-2 focus:ring-white"
+				>
+					Decompose
+				</button>
+			}
 		</div>
 	</div>
 }
 
-templ TaskNext(task *models.Task) {
+templ TaskNext(task *models.Task, parentTaskID *int) {
 	<div class="mb-4 bg-white rounded-lg shadow-md p-3 border border-gray-200" style={ fmt.Sprintf("view-transition-name: task-%d", task.ID) }>
 		<div class="flex items-center justify-between">
 			<div class="flex-1">
@@ -47,7 +113,7 @@ templ TaskNext(task *models.Task) {
 				<p class="text-xs text-gray-500 mt-1">{ task.EstimateDisplay() }</p>
 			</div>
 			<button
-				hx-delete={ fmt.Sprintf("/tasks/%d", task.ID) }
+				hx-delete={ getDeleteRoute(task.ID, parentTaskID) }
 				hx-target="#queues-container"
 				hx-swap="innerHTML transition:true"
 				hx-confirm="Delete this task?"
@@ -59,7 +125,7 @@ templ TaskNext(task *models.Task) {
 	</div>
 }
 
-templ TaskAfterThat(task *models.Task) {
+templ TaskAfterThat(task *models.Task, parentTaskID *int) {
 	<div class="mb-2 bg-gray-50 rounded-md p-2 border border-gray-100 opacity-40 hover:opacity-70 transition-opacity" style={ fmt.Sprintf("view-transition-name: task-%d", task.ID) }>
 		<div class="flex items-center justify-between">
 			<div class="flex-1">
@@ -67,7 +133,7 @@ templ TaskAfterThat(task *models.Task) {
 				<p class="text-xs text-gray-300 mt-0.5">{ task.EstimateDisplay() }</p>
 			</div>
 			<button
-				hx-delete={ fmt.Sprintf("/tasks/%d", task.ID) }
+				hx-delete={ getDeleteRoute(task.ID, parentTaskID) }
 				hx-target="#queues-container"
 				hx-swap="innerHTML transition:true"
 				hx-confirm="Delete this task?"
@@ -79,9 +145,13 @@ templ TaskAfterThat(task *models.Task) {
 	</div>
 }
 
-templ TaskEmpty() {
+templ TaskEmpty(parentTaskID *int) {
 	<div class="text-center py-12 bg-white rounded-lg shadow">
-		<p class="text-gray-500">No tasks in queue. Add one above!</p>
+		if parentTaskID != nil {
+			<p class="text-gray-500">No subtasks. Add one above!</p>
+		} else {
+			<p class="text-gray-500">No tasks in queue. Add one above!</p>
+		}
 	</div>
 }
 
@@ -91,19 +161,19 @@ templ TaskRemaining(text string) {
 	</div>
 }
 
-templ TaskQueue(tasks []*models.Task) {
+templ TaskQueue(tasks []*models.Task, parentTaskID *int) {
 	<div id="task-queue">
 		if len(tasks) == 0 {
-			@TaskEmpty()
+			@TaskEmpty(parentTaskID)
 		} else {
 			if len(tasks) > 0 {
-				@TaskCurrent(tasks[0])
+				@TaskCurrent(tasks[0], parentTaskID)
 			}
 			if len(tasks) > 1 {
-				@TaskNext(tasks[1])
+				@TaskNext(tasks[1], parentTaskID)
 			}
 			if len(tasks) > 2 {
-				@TaskAfterThat(tasks[2])
+				@TaskAfterThat(tasks[2], parentTaskID)
 			}
 			if len(tasks) > 3 {
 				@TaskRemaining(formatRemaining(len(tasks) - 3))
@@ -119,7 +189,7 @@ func formatRemaining(count int) string {
 	return fmt.Sprintf("%d more tasks in queue", count)
 }
 
-templ BlockedTask(task *models.Task) {
+templ BlockedTask(task *models.Task, parentTaskID *int) {
 	<div class="mb-2 bg-orange-50 rounded-lg p-3 border border-orange-200" style={ fmt.Sprintf("view-transition-name: task-%d", task.ID) }>
 		<div class="flex items-center justify-between">
 			<div class="flex-1">
@@ -128,7 +198,7 @@ templ BlockedTask(task *models.Task) {
 			</div>
 			<div class="flex gap-2">
 				<button
-					hx-post={ fmt.Sprintf("/tasks/%d/unblock", task.ID) }
+					hx-post={ getUnblockRoute(task.ID, parentTaskID) }
 					hx-target="#queues-container"
 					hx-swap="innerHTML transition:true"
 					class="text-xs px-2 py-1 bg-blue-500 text-white rounded hover:bg-blue-600"
@@ -136,7 +206,7 @@ templ BlockedTask(task *models.Task) {
 					Resume
 				</button>
 				<button
-					hx-delete={ fmt.Sprintf("/tasks/%d", task.ID) }
+					hx-delete={ getDeleteRoute(task.ID, parentTaskID) }
 					hx-target="#queues-container"
 					hx-swap="innerHTML transition:true"
 					hx-confirm="Delete this task?"
@@ -149,7 +219,7 @@ templ BlockedTask(task *models.Task) {
 	</div>
 }
 
-templ BlockedQueue(tasks []*models.Task) {
+templ BlockedQueue(tasks []*models.Task, parentTaskID *int) {
 	<div id="blocked-queue">
 		<div class="text-sm font-semibold text-orange-600 mb-3 flex items-center gap-2">
 			<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -159,21 +229,25 @@ templ BlockedQueue(tasks []*models.Task) {
 		</div>
 		if len(tasks) == 0 {
 			<div class="text-center py-8 text-gray-400 text-sm">
-				No blocked tasks
+				if parentTaskID != nil {
+					No blocked subtasks
+				} else {
+					No blocked tasks
+				}
 			</div>
 		} else {
 			for _, task := range tasks {
-				@BlockedTask(task)
+				@BlockedTask(task, parentTaskID)
 			}
 		}
 	</div>
 }
 
-templ QueuesContainer(tasks []*models.Task, blockedTasks []*models.Task) {
+templ QueuesContainer(tasks []*models.Task, blockedTasks []*models.Task, parentTaskID *int) {
 	<div class="flex-1">
-		@TaskQueue(tasks)
+		@TaskQueue(tasks, parentTaskID)
 	</div>
 	<div class="w-72 bg-white rounded-lg shadow p-4">
-		@BlockedQueue(blockedTasks)
+		@BlockedQueue(blockedTasks, parentTaskID)
 	</div>
 }

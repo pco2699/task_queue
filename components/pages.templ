@@ -1,6 +1,9 @@
 package components
 
-import "taskqueue/models"
+import (
+	"fmt"
+	"taskqueue/models"
+)
 
 templ IndexPage(tasks []*models.Task, blockedTasks []*models.Task, completedToday []*models.Task, totalCompleted int) {
 	@Layout() {
@@ -53,7 +56,7 @@ templ IndexPage(tasks []*models.Task, blockedTasks []*models.Task, completedToda
 				</details>
 				<!-- Task Queues Container -->
 				<div id="queues-container" class="flex gap-6 items-start">
-					@QueuesContainer(tasks, blockedTasks)
+					@QueuesContainer(tasks, blockedTasks, nil)
 				</div>
 				<!-- Completed Today -->
 				<div id="completed-today">
@@ -61,6 +64,74 @@ templ IndexPage(tasks []*models.Task, blockedTasks []*models.Task, completedToda
 				</div>
 				<!-- Stats -->
 				@TotalCompleted(totalCompleted)
+			</main>
+		</div>
+	}
+}
+
+templ SubqueuePage(parentTask *models.Task, subtasks []*models.Task, blockedSubtasks []*models.Task) {
+	@Layout() {
+		<div class="min-h-screen bg-gray-50">
+			@Header("queue")
+			<main class="max-w-5xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+				<!-- Back Button & Parent Task Info -->
+				<div class="mb-6">
+					<a href="/" class="inline-flex items-center text-blue-600 hover:text-blue-800 mb-4">
+						<svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+						</svg>
+						Back to Main Queue
+					</a>
+					<div class="bg-blue-100 border-l-4 border-blue-500 p-4 rounded">
+						<div class="text-xs font-medium text-blue-600 uppercase mb-1">Working on subtasks for:</div>
+						<h2 class="text-xl font-bold text-blue-800">{ parentTask.Title }</h2>
+					</div>
+				</div>
+				<!-- Add Subtask Form (Collapsible) -->
+				<details class="mb-8 bg-white rounded-lg shadow">
+					<summary class="px-6 py-4 cursor-pointer hover:bg-gray-50 rounded-lg font-semibold text-gray-700 flex items-center justify-between">
+						<span>Add Subtask</span>
+						<svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+						</svg>
+					</summary>
+					<div class="px-6 pb-6 pt-2">
+						<form
+							hx-post={ fmt.Sprintf("/tasks/%d/subtasks", parentTask.ID) }
+							hx-target="#queues-container"
+							hx-swap="innerHTML transition:true"
+							_="on htmx:afterRequest reset() me"
+							class="flex gap-4"
+						>
+							<input
+								type="text"
+								name="title"
+								required
+								placeholder="What's the subtask?"
+								class="flex-1 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+							/>
+							<select
+								name="estimated_minutes"
+								class="px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								<option value="">No estimate</option>
+								<option value="15">15 min</option>
+								<option value="30">30 min</option>
+								<option value="60">1 hour</option>
+							</select>
+							<button
+								type="submit"
+								class="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								Add
+							</button>
+						</form>
+					</div>
+				</details>
+				<!-- Subqueue Container -->
+				<div id="queues-container" class="flex gap-6 items-start">
+					@QueuesContainer(subtasks, blockedSubtasks, &parentTask.ID)
+				</div>
 			</main>
 		</div>
 	}

@@ -35,6 +35,11 @@ func ShowIndexPage(w http.ResponseWriter, r *http.Request) {
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
+	// Populate HasSubtasks field for main queue tasks
+	if err := models.PopulateHasSubtasks(tasks); err != nil {
+		log.Printf("Error populating HasSubtasks: %v", err)
+	}
+
 	blockedTasks, err := models.GetBlockedTasks(userID)
 	if err != nil {
 		log.Printf("Error getting blocked tasks: %v", err)
@@ -333,12 +338,17 @@ func renderQueuesContainer(w http.ResponseWriter, r *http.Request, userID int) {
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
+	// Populate HasSubtasks field for main queue tasks
+	if err := models.PopulateHasSubtasks(tasks); err != nil {
+		log.Printf("Error populating HasSubtasks: %v", err)
+	}
+
 	blockedTasks, err := models.GetBlockedTasks(userID)
 	if err != nil {
 		log.Printf("Error getting blocked tasks: %v", err)
 	}
 
-	components.QueuesContainer(tasks, blockedTasks).Render(r.Context(), w)
+	components.QueuesContainer(tasks, blockedTasks, nil).Render(r.Context(), w)
 }
 
 // renderQueuesContainerWithCompletedToday renders the queues and completed today with OOB swap
@@ -359,6 +369,11 @@ func renderQueuesContainerWithCompletedToday(w http.ResponseWriter, r *http.Requ
 		tasks, _ = models.GetQueuedTasks(userID)
 	}
 
+	// Populate HasSubtasks field for main queue tasks
+	if err := models.PopulateHasSubtasks(tasks); err != nil {
+		log.Printf("Error populating HasSubtasks: %v", err)
+	}
+
 	blockedTasks, err := models.GetBlockedTasks(userID)
 	if err != nil {
 		log.Printf("Error getting blocked tasks: %v", err)
@@ -375,7 +390,7 @@ func renderQueuesContainerWithCompletedToday(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Render queues container
-	components.QueuesContainer(tasks, blockedTasks).Render(r.Context(), w)
+	components.QueuesContainer(tasks, blockedTasks, nil).Render(r.Context(), w)
 
 	// Render completed today OOB swap
 	components.CompletedToday(completedToday).Render(r.Context(), w)
@@ -407,4 +422,354 @@ func ShowCompletedPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	components.CompletedPage(completedToday, allCompleted, totalCompleted).Render(r.Context(), w)
+}
+
+// ============== Subqueue Handlers ==============
+
+// ShowSubqueue displays the subqueue view for a parent task
+func ShowSubqueue(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+
+	parentID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	// Verify parent task belongs to user and is not itself a subtask
+	parentTask, err := models.GetTaskByID(parentID)
+	if err != nil || parentTask.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	// Ensure this is not a subtask (no nested subqueues)
+	if parentTask.ParentTaskID.Valid {
+		http.Error(w, "Cannot view subqueue of a subtask", http.StatusBadRequest)
+		return
+	}
+
+	subtasks, err := models.GetSubtasks(parentID)
+	if err != nil {
+		log.Printf("Error getting subtasks: %v", err)
+		http.Error(w, "Failed to load subtasks", http.StatusInternalServerError)
+		return
+	}
+
+	// Start the first subtask if not already started
+	if len(subtasks) > 0 && !subtasks[0].StartedAt.Valid {
+		if err := models.StartTask(subtasks[0].ID); err != nil {
+			log.Printf("Error starting subtask: %v", err)
+		}
+		subtasks, _ = models.GetSubtasks(parentID)
+	}
+
+	blockedSubtasks, err := models.GetBlockedSubtasks(parentID)
+	if err != nil {
+		log.Printf("Error getting blocked subtasks: %v", err)
+	}
+
+	components.SubqueuePage(parentTask, subtasks, blockedSubtasks).Render(r.Context(), w)
+}
+
+// AddSubtask adds a subtask to a parent task
+func AddSubtask(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	parentID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	// Verify parent task belongs to user
+	parentTask, err := models.GetTaskByID(parentID)
+	if err != nil || parentTask.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	title := strings.TrimSpace(r.FormValue("title"))
+	if title == "" {
+		http.Error(w, "Title is required", http.StatusBadRequest)
+		return
+	}
+
+	var estimatedMinutes *int
+	if estStr := r.FormValue("estimated_minutes"); estStr != "" {
+		est, err := strconv.Atoi(estStr)
+		if err == nil {
+			estimatedMinutes = &est
+		}
+	}
+
+	position, err := models.GetNextSubtaskPosition(parentID)
+	if err != nil {
+		log.Printf("Error getting next subtask position: %v", err)
+		http.Error(w, "Failed to add subtask", http.StatusInternalServerError)
+		return
+	}
+
+	_, err = models.CreateSubtask(userID, parentID, title, estimatedMinutes, position)
+	if err != nil {
+		log.Printf("Error creating subtask: %v", err)
+		http.Error(w, "Failed to add subtask", http.StatusInternalServerError)
+		return
+	}
+
+	renderSubqueueContainer(w, r, parentID)
+}
+
+// ShowDecomposeModal returns the decompose modal HTML
+func ShowDecomposeModal(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	taskID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	task, err := models.GetTaskByID(taskID)
+	if err != nil || task.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	components.DecomposeModal(task).Render(r.Context(), w)
+}
+
+// CreateSubtasksFromDecompose creates multiple subtasks from the decompose modal
+func CreateSubtasksFromDecompose(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	parentID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	parentTask, err := models.GetTaskByID(parentID)
+	if err != nil || parentTask.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	// Parse subtask titles from textarea (one per line)
+	subtasksText := r.FormValue("subtasks_text")
+	lines := strings.Split(subtasksText, "\n")
+
+	position := 0
+	for _, line := range lines {
+		title := strings.TrimSpace(line)
+		if title != "" {
+			_, err := models.CreateSubtask(userID, parentID, title, nil, position)
+			if err != nil {
+				log.Printf("Error creating subtask: %v", err)
+				continue
+			}
+			position++
+		}
+	}
+
+	// Redirect to subqueue view
+	w.Header().Set("HX-Redirect", "/tasks/"+strconv.Itoa(parentID)+"/subqueue")
+}
+
+// CompleteSubtask completes a subtask and checks if parent should auto-complete
+func CompleteSubtask(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	subtaskID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	subtask, err := models.GetTaskByID(subtaskID)
+	if err != nil || subtask.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	// Ensure this is actually a subtask
+	if !subtask.ParentTaskID.Valid {
+		http.Error(w, "Task is not a subtask", http.StatusBadRequest)
+		return
+	}
+
+	parentCompleted, parentID, err := models.CompleteSubtaskAndCheckParent(subtaskID)
+	if err != nil {
+		log.Printf("Error completing subtask: %v", err)
+		http.Error(w, "Failed to complete subtask", http.StatusInternalServerError)
+		return
+	}
+
+	if parentCompleted {
+		// Parent was auto-completed, redirect to main queue
+		w.Header().Set("HX-Redirect", "/")
+		return
+	}
+
+	// Stay in subqueue view
+	renderSubqueueContainer(w, r, parentID)
+}
+
+// BlockSubtask blocks a subtask
+func BlockSubtask(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	subtaskID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	subtask, err := models.GetTaskByID(subtaskID)
+	if err != nil || subtask.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	if !subtask.ParentTaskID.Valid {
+		http.Error(w, "Task is not a subtask", http.StatusBadRequest)
+		return
+	}
+
+	if err := models.BlockTask(subtaskID); err != nil {
+		log.Printf("Error blocking subtask: %v", err)
+		http.Error(w, "Failed to block subtask", http.StatusInternalServerError)
+		return
+	}
+
+	renderSubqueueContainer(w, r, int(subtask.ParentTaskID.Int64))
+}
+
+// UnblockSubtask unblocks a subtask
+func UnblockSubtask(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	subtaskID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	subtask, err := models.GetTaskByID(subtaskID)
+	if err != nil || subtask.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	if !subtask.ParentTaskID.Valid {
+		http.Error(w, "Task is not a subtask", http.StatusBadRequest)
+		return
+	}
+
+	parentID := int(subtask.ParentTaskID.Int64)
+	if err := models.UnblockSubtask(subtaskID, parentID); err != nil {
+		log.Printf("Error unblocking subtask: %v", err)
+		http.Error(w, "Failed to unblock subtask", http.StatusInternalServerError)
+		return
+	}
+
+	renderSubqueueContainer(w, r, parentID)
+}
+
+// DeleteSubtask deletes a subtask
+func DeleteSubtask(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	if userID == 0 {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	subtaskID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		http.Error(w, "Invalid task ID", http.StatusBadRequest)
+		return
+	}
+
+	subtask, err := models.GetTaskByID(subtaskID)
+	if err != nil || subtask.UserID != userID {
+		http.Error(w, "Task not found", http.StatusNotFound)
+		return
+	}
+
+	if !subtask.ParentTaskID.Valid {
+		http.Error(w, "Task is not a subtask", http.StatusBadRequest)
+		return
+	}
+
+	parentID := int(subtask.ParentTaskID.Int64)
+	if err := models.DeleteTask(subtaskID); err != nil {
+		log.Printf("Error deleting subtask: %v", err)
+		http.Error(w, "Failed to delete subtask", http.StatusInternalServerError)
+		return
+	}
+
+	renderSubqueueContainer(w, r, parentID)
+}
+
+// renderSubqueueContainer renders the subqueue container
+func renderSubqueueContainer(w http.ResponseWriter, r *http.Request, parentID int) {
+	subtasks, err := models.GetSubtasks(parentID)
+	if err != nil {
+		log.Printf("Error getting subtasks: %v", err)
+		http.Error(w, "Failed to load subtasks", http.StatusInternalServerError)
+		return
+	}
+
+	// Start the first subtask if not already started
+	if len(subtasks) > 0 && !subtasks[0].StartedAt.Valid {
+		if err := models.StartTask(subtasks[0].ID); err != nil {
+			log.Printf("Error starting subtask: %v", err)
+		}
+		subtasks, _ = models.GetSubtasks(parentID)
+	}
+
+	blockedSubtasks, err := models.GetBlockedSubtasks(parentID)
+	if err != nil {
+		log.Printf("Error getting blocked subtasks: %v", err)
+	}
+
+	components.QueuesContainer(subtasks, blockedSubtasks, &parentID).Render(r.Context(), w)
 }

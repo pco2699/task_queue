@@ -52,6 +52,18 @@ func main() {
 		r.Post("/tasks/{id}/unblock", handlers.UnblockTask)
 		r.Patch("/tasks/{id}", handlers.UpdateTask)
 		r.Post("/tasks/reorder", handlers.ReorderTasks)
+
+		// Subqueue routes
+		r.Get("/tasks/{id}/subqueue", handlers.ShowSubqueue)
+		r.Post("/tasks/{id}/subtasks", handlers.AddSubtask)
+		r.Post("/tasks/{id}/decompose", handlers.ShowDecomposeModal)
+		r.Post("/tasks/{id}/decompose/create", handlers.CreateSubtasksFromDecompose)
+
+		// Subtask operations
+		r.Post("/subtasks/{id}/complete", handlers.CompleteSubtask)
+		r.Post("/subtasks/{id}/block", handlers.BlockSubtask)
+		r.Post("/subtasks/{id}/unblock", handlers.UnblockSubtask)
+		r.Delete("/subtasks/{id}", handlers.DeleteSubtask)
 	})
 
 	// Get port from environment or use default

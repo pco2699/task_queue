@@ -28,6 +28,8 @@ type Task struct {
 	StartedAt        sql.NullTime
 	CompletedAt      sql.NullTime
 	CreatedAt        time.Time
+	ParentTaskID     sql.NullInt64 // NULL for main queue tasks, set for subtasks
+	HasSubtasks      bool          // Computed field - true if task has subtasks
 }
 
 // EstimateDisplay returns a formatted estimate string for display
@@ -81,10 +83,10 @@ func CreateTask(userID int, title string, estimatedMinutes *int, position int) (
 	}, nil
 }
 
-// GetQueuedTasks retrieves all queued tasks for a user ordered by position
+// GetQueuedTasks retrieves all queued main tasks (not subtasks) for a user ordered by position
 func GetQueuedTasks(userID int) ([]*Task, error) {
 	rows, err := db.DB.Query(
-		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at FROM tasks WHERE user_id = ? AND status = 'queued' ORDER BY position",
+		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at, parent_task_id FROM tasks WHERE user_id = ? AND status = 'queued' AND parent_task_id IS NULL ORDER BY position",
 		userID,
 	)
 	if err != nil {
@@ -97,7 +99,7 @@ func GetQueuedTasks(userID int) ([]*Task, error) {
 		task := &Task{}
 		err := rows.Scan(
 			&task.ID, &task.UserID, &task.Title, &task.EstimatedMinutes,
-			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt,
+			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt, &task.ParentTaskID,
 		)
 		if err != nil {
 			return nil, err
@@ -120,7 +122,7 @@ func GetCompletedTasksToday(userID int) ([]*Task, error) {
 	endUTC := endOfDay.UTC()
 
 	rows, err := db.DB.Query(
-		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at FROM tasks WHERE user_id = ? AND status = 'completed' AND completed_at >= ? AND completed_at < ? ORDER BY completed_at DESC",
+		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at, parent_task_id FROM tasks WHERE user_id = ? AND status = 'completed' AND completed_at >= ? AND completed_at < ? ORDER BY completed_at DESC",
 		userID, startUTC.Format("2006-01-02 15:04:05"), endUTC.Format("2006-01-02 15:04:05"),
 	)
 	if err != nil {
@@ -133,7 +135,7 @@ func GetCompletedTasksToday(userID int) ([]*Task, error) {
 		task := &Task{}
 		err := rows.Scan(
 			&task.ID, &task.UserID, &task.Title, &task.EstimatedMinutes,
-			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt,
+			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt, &task.ParentTaskID,
 		)
 		if err != nil {
 			return nil, err
@@ -147,7 +149,7 @@ func GetCompletedTasksToday(userID int) ([]*Task, error) {
 // GetAllCompletedTasks retrieves all completed tasks for a user
 func GetAllCompletedTasks(userID int) ([]*Task, error) {
 	rows, err := db.DB.Query(
-		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at FROM tasks WHERE user_id = ? AND status = 'completed' ORDER BY completed_at DESC LIMIT 100",
+		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at, parent_task_id FROM tasks WHERE user_id = ? AND status = 'completed' ORDER BY completed_at DESC LIMIT 100",
 		userID,
 	)
 	if err != nil {
@@ -160,7 +162,7 @@ func GetAllCompletedTasks(userID int) ([]*Task, error) {
 		task := &Task{}
 		err := rows.Scan(
 			&task.ID, &task.UserID, &task.Title, &task.EstimatedMinutes,
-			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt,
+			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt, &task.ParentTaskID,
 		)
 		if err != nil {
 			return nil, err
@@ -175,11 +177,11 @@ func GetAllCompletedTasks(userID int) ([]*Task, error) {
 func GetTaskByID(id int) (*Task, error) {
 	task := &Task{}
 	err := db.DB.QueryRow(
-		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at FROM tasks WHERE id = ?",
+		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at, parent_task_id FROM tasks WHERE id = ?",
 		id,
 	).Scan(
 		&task.ID, &task.UserID, &task.Title, &task.EstimatedMinutes,
-		&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt,
+		&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt, &task.ParentTaskID,
 	)
 	if err != nil {
 		return nil, err
@@ -225,10 +227,10 @@ func UnblockTask(id, userID int) error {
 	return err
 }
 
-// GetBlockedTasks retrieves all blocked tasks for a user
+// GetBlockedTasks retrieves all blocked main tasks (not subtasks) for a user
 func GetBlockedTasks(userID int) ([]*Task, error) {
 	rows, err := db.DB.Query(
-		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at FROM tasks WHERE user_id = ? AND status = 'blocked' ORDER BY created_at DESC",
+		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at, parent_task_id FROM tasks WHERE user_id = ? AND status = 'blocked' AND parent_task_id IS NULL ORDER BY created_at DESC",
 		userID,
 	)
 	if err != nil {
@@ -241,7 +243,7 @@ func GetBlockedTasks(userID int) ([]*Task, error) {
 		task := &Task{}
 		err := rows.Scan(
 			&task.ID, &task.UserID, &task.Title, &task.EstimatedMinutes,
-			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt,
+			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt, &task.ParentTaskID,
 		)
 		if err != nil {
 			return nil, err
@@ -309,11 +311,11 @@ func GetTotalCompletedCount(userID int) (int, error) {
 	return count, err
 }
 
-// GetNextPosition returns the next available position for a user's queue
+// GetNextPosition returns the next available position for a user's main queue
 func GetNextPosition(userID int) (int, error) {
 	var maxPos sql.NullInt64
 	err := db.DB.QueryRow(
-		"SELECT MAX(position) FROM tasks WHERE user_id = ? AND status = 'queued'",
+		"SELECT MAX(position) FROM tasks WHERE user_id = ? AND status = 'queued' AND parent_task_id IS NULL",
 		userID,
 	).Scan(&maxPos)
 	if err != nil {
@@ -324,4 +326,205 @@ func GetNextPosition(userID int) (int, error) {
 		return 0, nil
 	}
 	return int(maxPos.Int64) + 1, nil
+}
+
+// ============== Subtask Functions ==============
+
+// CreateSubtask creates a new subtask under a parent task
+func CreateSubtask(userID int, parentTaskID int, title string, estimatedMinutes *int, position int) (*Task, error) {
+	var estMin sql.NullInt64
+	if estimatedMinutes != nil {
+		estMin = sql.NullInt64{Int64: int64(*estimatedMinutes), Valid: true}
+	}
+
+	result, err := db.DB.Exec(
+		"INSERT INTO tasks (user_id, title, estimated_minutes, position, status, parent_task_id) VALUES (?, ?, ?, ?, 'queued', ?)",
+		userID, title, estMin, position, parentTaskID,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+
+	return &Task{
+		ID:               int(id),
+		UserID:           userID,
+		Title:            title,
+		EstimatedMinutes: estMin,
+		Position:         position,
+		Status:           "queued",
+		ParentTaskID:     sql.NullInt64{Int64: int64(parentTaskID), Valid: true},
+		CreatedAt:        time.Now(),
+	}, nil
+}
+
+// GetSubtasks retrieves all queued subtasks for a parent task ordered by position
+func GetSubtasks(parentTaskID int) ([]*Task, error) {
+	rows, err := db.DB.Query(
+		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at, parent_task_id FROM tasks WHERE parent_task_id = ? AND status = 'queued' ORDER BY position",
+		parentTaskID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var tasks []*Task
+	for rows.Next() {
+		task := &Task{}
+		err := rows.Scan(
+			&task.ID, &task.UserID, &task.Title, &task.EstimatedMinutes,
+			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt, &task.ParentTaskID,
+		)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+
+	return tasks, nil
+}
+
+// GetBlockedSubtasks retrieves all blocked subtasks for a parent task
+func GetBlockedSubtasks(parentTaskID int) ([]*Task, error) {
+	rows, err := db.DB.Query(
+		"SELECT id, user_id, title, estimated_minutes, position, status, started_at, completed_at, created_at, parent_task_id FROM tasks WHERE parent_task_id = ? AND status = 'blocked' ORDER BY created_at DESC",
+		parentTaskID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var tasks []*Task
+	for rows.Next() {
+		task := &Task{}
+		err := rows.Scan(
+			&task.ID, &task.UserID, &task.Title, &task.EstimatedMinutes,
+			&task.Position, &task.Status, &task.StartedAt, &task.CompletedAt, &task.CreatedAt, &task.ParentTaskID,
+		)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+
+	return tasks, nil
+}
+
+// HasSubtasks checks if a task has any non-completed subtasks
+func HasSubtasks(taskID int) (bool, error) {
+	var count int
+	err := db.DB.QueryRow(
+		"SELECT COUNT(*) FROM tasks WHERE parent_task_id = ? AND status != 'completed'",
+		taskID,
+	).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// AreAllSubtasksCompleted checks if all subtasks of a parent task are completed
+func AreAllSubtasksCompleted(parentTaskID int) (bool, error) {
+	var count int
+	err := db.DB.QueryRow(
+		"SELECT COUNT(*) FROM tasks WHERE parent_task_id = ? AND status != 'completed'",
+		parentTaskID,
+	).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+	return count == 0, nil
+}
+
+// GetNextSubtaskPosition returns the next available position for a subtask in a parent's subqueue
+func GetNextSubtaskPosition(parentTaskID int) (int, error) {
+	var maxPos sql.NullInt64
+	err := db.DB.QueryRow(
+		"SELECT MAX(position) FROM tasks WHERE parent_task_id = ? AND status = 'queued'",
+		parentTaskID,
+	).Scan(&maxPos)
+	if err != nil {
+		return 0, err
+	}
+
+	if !maxPos.Valid {
+		return 0, nil
+	}
+	return int(maxPos.Int64) + 1, nil
+}
+
+// PopulateHasSubtasks populates the HasSubtasks field for a slice of tasks
+func PopulateHasSubtasks(tasks []*Task) error {
+	for _, task := range tasks {
+		hasSubtasks, err := HasSubtasks(task.ID)
+		if err != nil {
+			return err
+		}
+		task.HasSubtasks = hasSubtasks
+	}
+	return nil
+}
+
+// UnblockSubtask moves a blocked subtask back to the front of its subqueue
+func UnblockSubtask(id, parentTaskID int) error {
+	// Shift all queued subtasks positions up by 1
+	_, err := db.DB.Exec(
+		"UPDATE tasks SET position = position + 1 WHERE parent_task_id = ? AND status = 'queued'",
+		parentTaskID,
+	)
+	if err != nil {
+		return err
+	}
+
+	// Set the unblocked subtask to position 0 and status queued
+	_, err = db.DB.Exec(
+		"UPDATE tasks SET status = 'queued', position = 0 WHERE id = ?",
+		id,
+	)
+	return err
+}
+
+// CompleteSubtaskAndCheckParent completes a subtask and checks if the parent task should auto-complete
+// Returns whether the parent was also completed
+func CompleteSubtaskAndCheckParent(subtaskID int) (parentCompleted bool, parentID int, err error) {
+	// Get the subtask to find its parent
+	task, err := GetTaskByID(subtaskID)
+	if err != nil {
+		return false, 0, err
+	}
+
+	if !task.ParentTaskID.Valid {
+		return false, 0, fmt.Errorf("task %d is not a subtask", subtaskID)
+	}
+
+	parentID = int(task.ParentTaskID.Int64)
+
+	// Complete the subtask
+	err = CompleteTask(subtaskID)
+	if err != nil {
+		return false, parentID, err
+	}
+
+	// Check if all subtasks are completed
+	allDone, err := AreAllSubtasksCompleted(parentID)
+	if err != nil {
+		return false, parentID, err
+	}
+
+	if allDone {
+		// Auto-complete the parent task
+		err = CompleteTask(parentID)
+		if err != nil {
+			return false, parentID, err
+		}
+		return true, parentID, nil
+	}
+
+	return false, parentID, nil
 }
